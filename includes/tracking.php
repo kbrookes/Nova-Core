@@ -62,6 +62,18 @@ function nova_enqueue_tracking_script() {
         'environment' => $environment,
         'formMap'     => nova_core_get_tracking_form_map(),
     ));
+
+    // v0.2.2, Gate 1B: UCM behavioural goals (nova-rapid docs/sessions/2026-11-13-platform-ucm-tracker.md).
+    // Byte-identical to rapid-astro-base public/assets/ucm-tracker.js. It sends the ucm_* goals to
+    // window.plausible only (never zaraz.track or this plugin's track()), so tracking.js and its nine
+    // events are unchanged. A safe no-op where Plausible isn't loaded.
+    wp_enqueue_script(
+        'nova-ucm-tracker',
+        plugin_dir_url(__FILE__) . '../assets/js/ucm-tracker.js',
+        array('nova-tracking'),
+        filemtime(plugin_dir_path(__FILE__) . '../assets/js/ucm-tracker.js'),
+        true
+    );
 }
 
 /**
