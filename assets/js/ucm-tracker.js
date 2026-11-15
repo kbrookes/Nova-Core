@@ -1,9 +1,10 @@
 /* UCM TRACKER: Gate 1B behavioural events for Plausible
  *
  * Brief: nova-rapid docs/sessions/2026-11-13-platform-ucm-tracker.md
- * One file, byte-identical in two places (check with sha256):
+ * One file, byte-identical everywhere it ships (check with sha256):
  *   rapid-astro-base  public/assets/ucm-tracker.js  (loaded beside analytics.js)
  *   Nova-Core         assets/js/ucm-tracker.js      (enqueued after tracking.js)
+ *   novastrategic.co  public/assets/ucm-tracker.js  (pilot)
  *
  * Sends the 15 seeded ucm_* goals straight to window.plausible. It never calls
  * zaraz.track() or Nova Core's track(), so nothing reaches Cloudflare Zaraz or
@@ -25,10 +26,15 @@
  *   ucm_micro_intent { kind: "form_micro" } (D-d ruling).
  * - ucm_audience_route (home -> money) and ucm_content_to_offer (resource ->
  *   money or contact) come from clicks inside main (D-e ruling).
+ * - v1.1 (REM-01, spec addendum v8.1): every event carries tracker_version; the
+ *   older forks' success signals count too (rapid:sent on the form, and
+ *   rapid:track { event: "Form Fill" }); .nova-cta-primary is a CTA.
  * Debug: localStorage.analytics_debug = "1" logs every event to the console.
  */
 (function (window, document) {
   'use strict';
+
+  var TRACKER_VERSION = '1.1';
 
   /* ---------- V-5 page types: a port of engine src/sources/tier1.ts ---------- */
   var V5_CONTACT = /^\/(contact|contact-us|get-in-touch|enquire|inquire)(\/|$)/i;
@@ -103,6 +109,7 @@
   var NOT_ENQUIRY_FORM = /search|login|log-in|signin|sign-in|password|comment|coupon|cart|checkout/i;
   var MICRO_FORM = /newsletter|subscribe|sign-?up|download|gated|resource|lead-?magnet/i;
   var BOOK_ANCHOR = /#book/i;
+  var FORM_FILL = /^form fill$/i;
   var AUDIENCE_LABEL = /audience|who|industry|industries|sector|service|services|solution|solutions|segment|path/i;
   var CONTAINER_TAGS = { SECTION: 1, DIV: 1, ARTICLE: 1, ASIDE: 1, MAIN: 1 };
 
@@ -228,7 +235,7 @@
     function sendUcm(goal, props, options) {
       if (sessionGet('ucm_fired_' + goal) === '1') return false;
       sessionSet('ucm_fired_' + goal, '1');
-      var p = { page_type: pageType };
+      var p = { page_type: pageType, tracker_version: TRACKER_VERSION };
       for (var k in props || {}) if (Object.prototype.hasOwnProperty.call(props, k)) p[k] = props[k];
       var payload = options && options.passive ? { props: p, interactive: false } : { props: p };
       if (debug && win.console) win.console.log('📊 UCM', goal, payload);
@@ -243,7 +250,7 @@
         (t === 'INPUT' && /^(submit|button)$/i.test(attr(n, 'type') || '')) || attr(n, 'role') === 'button' ||
         attr(n, 'data-click') !== null || attr(n, 'data-ucm-cta') !== null || attr(n, 'data-ucm-asset') !== null ||
         attr(n, 'data-ucm-booking') !== null || attr(n, 'aria-expanded') !== null ||
-        hasClass(n, 'btn') || classHas(n, 'brxe-button') || hasClass(n, 'rs-faq-q');
+        hasClass(n, 'btn') || hasClass(n, 'nova-cta-primary') || classHas(n, 'brxe-button') || hasClass(n, 'rs-faq-q');
     }
 
     function bookingName(a) {
@@ -275,7 +282,7 @@
           hrefPath = u.pathname;
         } catch (e) { /* not a URL */ }
       }
-      var ctaStyled = hasClass(el, 'btn') || classHas(el, 'brxe-button') || attr(el, 'data-click') !== null || attr(el, 'data-ucm-cta') !== null;
+      var ctaStyled = hasClass(el, 'btn') || hasClass(el, 'nova-cta-primary') || classHas(el, 'brxe-button') || attr(el, 'data-click') !== null || attr(el, 'data-ucm-cta') !== null;
 
       if (inMain) out.push({ goal: 'ucm_first_action' });
 
@@ -390,6 +397,16 @@
       doc.addEventListener('rapid:form-success', function (ev) {
         var formEl = ev && ev.target && tagOf(ev.target) === 'FORM' ? ev.target : null;
         submitSuccess((ev && ev.detail && ev.detail.name) || 'form', formEl, null);
+      });
+      // Older Rapid forks: rapid:sent on the form (no detail), and rapid:track { event: "Form Fill" } on the document.
+      doc.addEventListener('rapid:sent', function (ev) {
+        var formEl = ev && ev.target && tagOf(ev.target) === 'FORM' ? ev.target : null;
+        submitSuccess(formEl ? formNameOf(formEl) : 'form', formEl, null);
+      });
+      doc.addEventListener('rapid:track', function (ev) {
+        var d = (ev && ev.detail) || {};
+        if (!FORM_FILL.test(String(d.event || ''))) return;
+        submitSuccess((d.props && d.props.name) || 'form', null, null);
       });
       // WordPress, the same success signals Nova Core's tracking.js uses.
       doc.addEventListener('bricks/form/success', function (ev) {
@@ -521,6 +538,7 @@
     }
 
     return {
+      version: TRACKER_VERSION,
       start: start,
       sendUcm: sendUcm,
       classifyClick: classifyClick,
