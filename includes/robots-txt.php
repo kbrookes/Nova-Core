@@ -37,14 +37,13 @@ function nova_core_robots_txt($output, $public) {
     }
 
     // Production mode with search visibility enabled
+    // /wp-includes/, /wp-content/plugins/ and theme assets stay crawlable: Bricks,
+    // jQuery and plugin CSS/JS load from there and Google needs them to render pages.
     $robots .= "# Standard crawlers\n";
     $robots .= "User-agent: *\n";
     $robots .= "Disallow: /wp-admin/\n";
     $robots .= "Allow: /wp-admin/admin-ajax.php\n";
-    $robots .= "Disallow: /wp-includes/\n";
-    $robots .= "Disallow: /wp-content/plugins/\n";
     $robots .= "Disallow: /wp-content/cache/\n";
-    $robots .= "Disallow: /wp-content/themes/*/assets/\n";
     $robots .= "Disallow: /cart/\n";
     $robots .= "Disallow: /checkout/\n";
     $robots .= "Disallow: /my-account/\n";
@@ -75,8 +74,7 @@ function nova_core_robots_txt($output, $public) {
         foreach ($ai_crawlers as $bot) {
             $robots .= "User-agent: {$bot}\n";
             $robots .= "Allow: /\n";
-            $robots .= "Disallow: /wp-admin/\n";
-            $robots .= "Disallow: /wp-includes/\n\n";
+            $robots .= "Disallow: /wp-admin/\n\n";
         }
     } else {
         $robots .= "# AI Crawlers - BLOCKED\n";
